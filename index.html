@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Marketing Follow-Up Manager</title>
+    <title>Marketing Follow-Up Manager (Synced)</title>
     <style>
         :root {
             --primary: #2563eb;
@@ -26,8 +26,8 @@
             display: flex; justify-content: space-between; align-items: center;
             flex-wrap: wrap; gap: 10px; margin-bottom: 20px;
         }
-        h1 { margin: 0; font-size: 1.5rem; color: var(--primary); }
-        .header-actions { display: flex; gap: 8px; }
+        h1 { margin: 0; font-size: 1.4rem; color: var(--primary); }
+        .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
         button {
             cursor: pointer; border: none; border-radius: 6px; padding: 10px 14px;
@@ -88,6 +88,7 @@
 
         .lead-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
         .empty-state { text-align: center; padding: 40px 20px; color: var(--muted); }
+        .sync-status { font-size: 0.8rem; color: var(--muted); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
     </style>
 </head>
 <body>
@@ -96,12 +97,16 @@
     <header>
         <h1>📋 Marketing Follow-Up App</h1>
         <div class="header-actions">
-            <button class="btn-outline" onclick="requestNotificationPermission()">🔔 Enable Alerts</button>
-            <button class="btn-outline" onclick="exportCSV()">📥 Export Excel (CSV)</button>
+            <button class="btn-outline" onclick="configureSync()">⚙️ Connect Sheet</button>
+            <button class="btn-outline" onclick="fetchFromCloud()">🔄 Refresh</button>
+            <button class="btn-outline" onclick="requestNotificationPermission()">🔔 Alerts</button>
         </div>
     </header>
 
-    <!-- Add / Edit Lead Form -->
+    <div class="sync-status">
+        <span id="syncIndicator">⚪ Not connected to Google Sheets (Offline mode)</span>
+    </div>
+
     <div class="card">
         <h3 style="margin-top:0; margin-bottom:12px;">Add New Follow-Up</h3>
         <form id="leadForm" class="form-grid">
@@ -144,7 +149,6 @@
         </form>
     </div>
 
-    <!-- Filter Tabs -->
     <div class="tabs">
         <button class="tab active" onclick="setFilter('all', this)">All Leads (<span id="count-all">0</span>)</button>
         <button class="tab" onclick="setFilter('overdue', this)">🔴 Overdue (<span id="count-overdue">0</span>)</button>
@@ -152,25 +156,75 @@
         <button class="tab" onclick="setFilter('upcoming', this)">🟢 Upcoming (<span id="count-upcoming">0</span>)</button>
     </div>
 
-    <!-- Leads List -->
     <div id="leadsList"></div>
 </div>
 
 <script>
     let leads = JSON.parse(localStorage.getItem('marketing_leads')) || [];
+    let apiUrl = localStorage.getItem('gsheet_api_url') || '';
     let currentFilter = 'all';
 
-    // Set default datetime to 1 hour from now
+    function updateSyncStatus(text) {
+        document.getElementById('syncIndicator').innerText = text;
+    }
+
+    function configureSync() {
+        const url = prompt("Paste your Google Apps Script Web App URL (ending in /exec):", apiUrl);
+        if (url !== null) {
+            apiUrl = url.trim();
+            localStorage.setItem('gsheet_api_url', apiUrl);
+            if (apiUrl) {
+                fetchFromCloud();
+            } else {
+                updateSyncStatus("⚪ Not connected to Google Sheets (Offline mode)");
+            }
+        }
+    }
+
+    async function fetchFromCloud() {
+        if (!apiUrl) return;
+        updateSyncStatus("⏳ Syncing with Google Sheets...");
+        try {
+            const res = await fetch(apiUrl);
+            const data = await res.json();
+            leads = data.map(item => ({
+                ...item,
+                id: Number(item.id),
+                phone: String(item.phone).replace(/\D/g, ''),
+                notified: item.notified === true || String(item.notified).toLowerCase() === 'true'
+            }));
+            localStorage.setItem('marketing_leads', JSON.stringify(leads));
+            renderLeads();
+            updateSyncStatus("🟢 Synced with Google Sheets (" + new Date().toLocaleTimeString([], {timeStyle: 'short'}) + ")");
+        } catch (err) {
+            console.error(err);
+            updateSyncStatus("🔴 Sync failed. Showing cached data.");
+        }
+    }
+
+    async function sendToCloud(action, lead) {
+        if (!apiUrl) return;
+        updateSyncStatus("⏳ Saving to cloud...");
+        try {
+            await fetch(apiUrl, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action, lead })
+            });
+            setTimeout(fetchFromCloud, 1200);
+        } catch (err) {
+            console.error(err);
+            updateSyncStatus("🔴 Cloud save error.");
+        }
+    }
+
     function setDefaultDateTime() {
         const now = new Date();
         now.setHours(now.getHours() + 1);
         now.setMinutes(0);
-        document.getElementById('followUpDate').value = now.toISOString().slice(0, 16);
-    }
-
-    function saveLeads() {
-        localStorage.setItem('marketing_leads', JSON.stringify(leads));
-        renderLeads();
+        const tzOffset = now.getTimezoneOffset() * 60000;
+        document.getElementById('followUpDate').value = new Date(now - tzOffset).toISOString().slice(0, 16);
     }
 
     document.getElementById('leadForm').addEventListener('submit', function(e) {
@@ -189,13 +243,16 @@
 
         if (editId) {
             const index = leads.findIndex(l => l.id === Number(editId));
-            leads[index] = leadData;
+            if (index !== -1) leads[index] = leadData;
+            sendToCloud('update', leadData);
         } else {
             leads.push(leadData);
+            sendToCloud('add', leadData);
         }
 
+        localStorage.setItem('marketing_leads', JSON.stringify(leads));
         resetForm();
-        saveLeads();
+        renderLeads();
     });
 
     function resetForm() {
@@ -224,7 +281,9 @@
     function deleteLead(id) {
         if (confirm('Delete this lead permanently?')) {
             leads = leads.filter(l => l.id !== id);
-            saveLeads();
+            localStorage.setItem('marketing_leads', JSON.stringify(leads));
+            renderLeads();
+            sendToCloud('delete', { id });
         }
     }
 
@@ -234,11 +293,12 @@
         const nextDate = new Date();
         nextDate.setDate(nextDate.getDate() + 1);
         nextDate.setHours(10, 0, 0, 0);
-        // Adjust for timezone offset
         const tzOffset = nextDate.getTimezoneOffset() * 60000;
         lead.followUpDate = new Date(nextDate - tzOffset).toISOString().slice(0, 16);
         lead.notified = false;
-        saveLeads();
+        localStorage.setItem('marketing_leads', JSON.stringify(leads));
+        renderLeads();
+        sendToCloud('update', lead);
     }
 
     function getCategory(dateStr) {
@@ -248,8 +308,7 @@
         const tomorrowStart = new Date(todayStart);
         tomorrowStart.setDate(tomorrowStart.getDate() + 1);
 
-        if (due < now && due < todayStart) return 'overdue';
-        if (due < now && due >= todayStart) return 'overdue'; // Past time today is also overdue
+        if (due < now) return 'overdue';
         if (due >= todayStart && due < tomorrowStart) return 'today';
         return 'upcoming';
     }
@@ -265,23 +324,18 @@
         const listEl = document.getElementById('leadsList');
         listEl.innerHTML = '';
 
-        // Sort by closest follow-up date first
         leads.sort((a, b) => new Date(a.followUpDate) - new Date(b.followUpDate));
 
         let counts = { all: leads.length, overdue: 0, today: 0, upcoming: 0 };
-
-        leads.forEach(lead => {
-            const cat = getCategory(lead.followUpDate);
-            counts[cat]++;
-        });
+        leads.forEach(lead => counts[getCategory(lead.followUpDate)]++);
 
         document.getElementById('count-all').innerText = counts.all;
         document.getElementById('count-overdue').innerText = counts.overdue;
         document.getElementById('count-today').innerText = counts.today;
         document.getElementById('count-upcoming').innerText = counts.upcoming;
 
-        const filtered = currentFilter === 'all' 
-            ? leads 
+        const filtered = currentFilter === 'all'
+            ? leads
             : leads.filter(l => getCategory(l.followUpDate) === currentFilter);
 
         if (filtered.length === 0) {
@@ -301,7 +355,7 @@
             card.innerHTML = `
                 <div class="lead-info">
                     <h3>
-                        ${lead.name} 
+                        ${lead.name}
                         <span class="badge badge-${cat}">${cat}</span>
                         <span class="badge badge-status">${lead.status}</span>
                     </h3>
@@ -323,56 +377,35 @@
         });
     }
 
-    // Browser Notification System
     function requestNotificationPermission() {
-        if (!("Notification" in window)) {
-            alert("This browser does not support desktop notifications.");
-            return;
-        }
-        Notification.requestPermission().then(permission => {
-            if (permission === "granted") {
-                alert("Notifications enabled! Keep this tab open to receive follow-up alerts.");
-            }
+        if (!("Notification" in window)) return alert("Browser notifications not supported.");
+        Notification.requestPermission().then(p => {
+            if (p === "granted") alert("Notifications enabled!");
         });
     }
 
     setInterval(() => {
         const now = new Date();
-        let updated = false;
+        let changed = false;
         leads.forEach(lead => {
             const due = new Date(lead.followUpDate);
             if (!lead.notified && due <= now && lead.status !== 'Closed Won' && lead.status !== 'Not Interested') {
                 lead.notified = true;
-                updated = true;
+                changed = true;
                 if (Notification.permission === "granted") {
                     new Notification(`Follow-Up Due: ${lead.name}`, {
                         body: `${lead.company || 'Client'} - ${lead.notes || 'Time to follow up!'}`
                     });
                 }
+                sendToCloud('update', lead);
             }
         });
-        if (updated) saveLeads();
-    }, 30000); // Checks every 30 seconds
+        if (changed) localStorage.setItem('marketing_leads', JSON.stringify(leads));
+    }, 30000);
 
-    // Export to CSV
-    function exportCSV() {
-        if (leads.length === 0) return alert("No data to export.");
-        const headers = ["Name", "Phone", "Company", "Status", "Follow-Up Date", "Notes"];
-        const rows = leads.map(l => [
-            `"${l.name}"`, `"${l.phone}"`, `"${l.company}"`, `"${l.status}"`, `"${l.followUpDate}"`, `"${l.notes.replace(/"/g, '""')}"`
-        ]);
-        const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
-        const link = document.createElement("a");
-        link.setAttribute("href", encodeURI(csvContent));
-        link.setAttribute("download", `marketing_followups_${new Date().toISOString().slice(0,10)}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    }
-
-    // Initialize
     setDefaultDateTime();
     renderLeads();
+    if (apiUrl) fetchFromCloud();
 </script>
 
 </body>
