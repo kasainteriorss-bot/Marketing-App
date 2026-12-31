@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Marketing Follow-Up Manager</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --danger: #dc2626;
+            --warning: #d97706;
+            --success: #16a34a;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+            --muted: #64748b;
+            --border: #e2e8f0;
+        }
+
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+        .container { max-width: 900px; margin: 0 auto; }
+
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            flex-wrap: wrap; gap: 10px; margin-bottom: 20px;
+        }
+        h1 { margin: 0; font-size: 1.5rem; color: var(--primary); }
+        .header-actions { display: flex; gap: 8px; }
+
+        button {
+            cursor: pointer; border: none; border-radius: 6px; padding: 10px 14px;
+            font-weight: 600; font-size: 0.9rem; transition: 0.2s;
+        }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        .btn-outline { background: white; border: 1px solid var(--border); color: var(--text); }
+        .btn-outline:hover { background: #f1f5f9; }
+        .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
+        .btn-whatsapp { background: #25D366; color: white; text-decoration: none; display: inline-block; border-radius: 6px; padding: 6px 10px; font-size: 0.8rem; font-weight: 600; }
+        .btn-call { background: #0284c7; color: white; text-decoration: none; display: inline-block; border-radius: 6px; padding: 6px 10px; font-size: 0.8rem; font-weight: 600; }
+        .btn-danger { background: #fee2e2; color: var(--danger); }
+
+        .card {
+            background: var(--card); border-radius: 10px; padding: 18px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 20px; border: 1px solid var(--border);
+        }
+
+        .form-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;
+        }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group.full { grid-column: 1 / -1; }
+        label { font-size: 0.8rem; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
+        input, select, textarea {
+            padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.95rem;
+        }
+        textarea { resize: vertical; min-height: 60px; }
+
+        .tabs { display: flex; gap: 8px; margin-bottom: 16px; overflow-x: auto; padding-bottom: 4px; }
+        .tab {
+            background: white; border: 1px solid var(--border); color: var(--muted);
+            padding: 8px 16px; border-radius: 20px; white-space: nowrap;
+        }
+        .tab.active { background: var(--primary); color: white; border-color: var(--primary); }
+
+        .lead-card {
+            background: white; border: 1px solid var(--border); border-radius: 10px;
+            padding: 16px; margin-bottom: 12px; border-left: 5px solid var(--primary);
+            display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;
+        }
+        .lead-card.overdue { border-left-color: var(--danger); }
+        .lead-card.today { border-left-color: var(--warning); }
+        .lead-card.upcoming { border-left-color: var(--success); }
+
+        .lead-info h3 { margin: 0 0 4px 0; font-size: 1.1rem; }
+        .lead-meta { font-size: 0.85rem; color: var(--muted); margin-bottom: 8px; }
+        .lead-notes { background: #f8fafc; padding: 8px 12px; border-radius: 6px; font-size: 0.9rem; margin-top: 6px; }
+        .badge {
+            display: inline-block; padding: 2px 8px; border-radius: 12px;
+            font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+        }
+        .badge-overdue { background: #fee2e2; color: var(--danger); }
+        .badge-today { background: #fef3c7; color: var(--warning); }
+        .badge-upcoming { background: #dcfce7; color: var(--success); }
+        .badge-status { background: #e0e7ff; color: var(--primary); margin-left: 6px; }
+
+        .lead-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+        .empty-state { text-align: center; padding: 40px 20px; color: var(--muted); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>📋 Marketing Follow-Up App</h1>
+        <div class="header-actions">
+            <button class="btn-outline" onclick="requestNotificationPermission()">🔔 Enable Alerts</button>
+            <button class="btn-outline" onclick="exportCSV()">📥 Export Excel (CSV)</button>
+        </div>
+    </header>
+
+    <!-- Add / Edit Lead Form -->
+    <div class="card">
+        <h3 style="margin-top:0; margin-bottom:12px;">Add New Follow-Up</h3>
+        <form id="leadForm" class="form-grid">
+            <input type="hidden" id="editId">
+            <div class="form-group">
+                <label>Client / Lead Name *</label>
+                <input type="text" id="name" placeholder="e.g. Rajesh Kumar" required>
+            </div>
+            <div class="form-group">
+                <label>Phone / WhatsApp (with country code) *</label>
+                <input type="tel" id="phone" placeholder="e.g. 919876543210" required>
+            </div>
+            <div class="form-group">
+                <label>Company / Requirement</label>
+                <input type="text" id="company" placeholder="e.g. ABC Interiors - Plywood">
+            </div>
+            <div class="form-group">
+                <label>Lead Status</label>
+                <select id="status">
+                    <option value="New Lead">New Lead</option>
+                    <option value="Interested">Interested</option>
+                    <option value="Quotation Sent">Quotation Sent</option>
+                    <option value="Negotiating">Negotiating</option>
+                    <option value="Closed Won">Closed Won</option>
+                    <option value="Not Interested">Not Interested</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Next Follow-Up Date & Time *</label>
+                <input type="datetime-local" id="followUpDate" required>
+            </div>
+            <div class="form-group full">
+                <label>Discussion Notes</label>
+                <textarea id="notes" placeholder="Write key points from your last call or meeting..."></textarea>
+            </div>
+            <div class="form-group full" style="flex-direction: row; gap: 10px;">
+                <button type="submit" class="btn-primary" id="submitBtn">Save Follow-Up</button>
+                <button type="button" class="btn-outline" id="cancelEditBtn" style="display:none;" onclick="resetForm()">Cancel</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Filter Tabs -->
+    <div class="tabs">
+        <button class="tab active" onclick="setFilter('all', this)">All Leads (<span id="count-all">0</span>)</button>
+        <button class="tab" onclick="setFilter('overdue', this)">🔴 Overdue (<span id="count-overdue">0</span>)</button>
+        <button class="tab" onclick="setFilter('today', this)">🟡 Due Today (<span id="count-today">0</span>)</button>
+        <button class="tab" onclick="setFilter('upcoming', this)">🟢 Upcoming (<span id="count-upcoming">0</span>)</button>
+    </div>
+
+    <!-- Leads List -->
+    <div id="leadsList"></div>
+</div>
+
+<script>
+    let leads = JSON.parse(localStorage.getItem('marketing_leads')) || [];
+    let currentFilter = 'all';
+
+    // Set default datetime to 1 hour from now
+    function setDefaultDateTime() {
+        const now = new Date();
+        now.setHours(now.getHours() + 1);
+        now.setMinutes(0);
+        document.getElementById('followUpDate').value = now.toISOString().slice(0, 16);
+    }
+
+    function saveLeads() {
+        localStorage.setItem('marketing_leads', JSON.stringify(leads));
+        renderLeads();
+    }
+
+    document.getElementById('leadForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const editId = document.getElementById('editId').value;
+        const leadData = {
+            id: editId ? Number(editId) : Date.now(),
+            name: document.getElementById('name').value.trim(),
+            phone: document.getElementById('phone').value.replace(/\D/g, ''),
+            company: document.getElementById('company').value.trim(),
+            status: document.getElementById('status').value,
+            followUpDate: document.getElementById('followUpDate').value,
+            notes: document.getElementById('notes').value.trim(),
+            notified: false
+        };
+
+        if (editId) {
+            const index = leads.findIndex(l => l.id === Number(editId));
+            leads[index] = leadData;
+        } else {
+            leads.push(leadData);
+        }
+
+        resetForm();
+        saveLeads();
+    });
+
+    function resetForm() {
+        document.getElementById('leadForm').reset();
+        document.getElementById('editId').value = '';
+        document.getElementById('submitBtn').innerText = 'Save Follow-Up';
+        document.getElementById('cancelEditBtn').style.display = 'none';
+        setDefaultDateTime();
+    }
+
+    function editLead(id) {
+        const lead = leads.find(l => l.id === id);
+        if (!lead) return;
+        document.getElementById('editId').value = lead.id;
+        document.getElementById('name').value = lead.name;
+        document.getElementById('phone').value = lead.phone;
+        document.getElementById('company').value = lead.company;
+        document.getElementById('status').value = lead.status;
+        document.getElementById('followUpDate').value = lead.followUpDate;
+        document.getElementById('notes').value = lead.notes;
+        document.getElementById('submitBtn').innerText = 'Update Follow-Up';
+        document.getElementById('cancelEditBtn').style.display = 'inline-block';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function deleteLead(id) {
+        if (confirm('Delete this lead permanently?')) {
+            leads = leads.filter(l => l.id !== id);
+            saveLeads();
+        }
+    }
+
+    function rescheduleTomorrow(id) {
+        const lead = leads.find(l => l.id === id);
+        if (!lead) return;
+        const nextDate = new Date();
+        nextDate.setDate(nextDate.getDate() + 1);
+        nextDate.setHours(10, 0, 0, 0);
+        // Adjust for timezone offset
+        const tzOffset = nextDate.getTimezoneOffset() * 60000;
+        lead.followUpDate = new Date(nextDate - tzOffset).toISOString().slice(0, 16);
+        lead.notified = false;
+        saveLeads();
+    }
+
+    function getCategory(dateStr) {
+        const now = new Date();
+        const due = new Date(dateStr);
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const tomorrowStart = new Date(todayStart);
+        tomorrowStart.setDate(tomorrowStart.getDate() + 1);
+
+        if (due < now && due < todayStart) return 'overdue';
+        if (due < now && due >= todayStart) return 'overdue'; // Past time today is also overdue
+        if (due >= todayStart && due < tomorrowStart) return 'today';
+        return 'upcoming';
+    }
+
+    function setFilter(filter, btn) {
+        currentFilter = filter;
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        btn.classList.add('active');
+        renderLeads();
+    }
+
+    function renderLeads() {
+        const listEl = document.getElementById('leadsList');
+        listEl.innerHTML = '';
+
+        // Sort by closest follow-up date first
+        leads.sort((a, b) => new Date(a.followUpDate) - new Date(b.followUpDate));
+
+        let counts = { all: leads.length, overdue: 0, today: 0, upcoming: 0 };
+
+        leads.forEach(lead => {
+            const cat = getCategory(lead.followUpDate);
+            counts[cat]++;
+        });
+
+        document.getElementById('count-all').innerText = counts.all;
+        document.getElementById('count-overdue').innerText = counts.overdue;
+        document.getElementById('count-today').innerText = counts.today;
+        document.getElementById('count-upcoming').innerText = counts.upcoming;
+
+        const filtered = currentFilter === 'all' 
+            ? leads 
+            : leads.filter(l => getCategory(l.followUpDate) === currentFilter);
+
+        if (filtered.length === 0) {
+            listEl.innerHTML = `<div class="empty-state">No leads found in this category.</div>`;
+            return;
+        }
+
+        filtered.forEach(lead => {
+            const cat = getCategory(lead.followUpDate);
+            const formattedDate = new Date(lead.followUpDate).toLocaleString([], {
+                dateStyle: 'medium', timeStyle: 'short'
+            });
+            const waMsg = encodeURIComponent(`Hi ${lead.name}, following up regarding our previous discussion${lead.company ? ' about ' + lead.company : ''}.`);
+
+            const card = document.createElement('div');
+            card.className = `lead-card ${cat}`;
+            card.innerHTML = `
+                <div class="lead-info">
+                    <h3>
+                        ${lead.name} 
+                        <span class="badge badge-${cat}">${cat}</span>
+                        <span class="badge badge-status">${lead.status}</span>
+                    </h3>
+                    <div class="lead-meta">
+                        📞 +${lead.phone} ${lead.company ? `• 🏢 ${lead.company}` : ''} <br>
+                        ⏰ <strong>Follow-up:</strong> ${formattedDate}
+                    </div>
+                    ${lead.notes ? `<div class="lead-notes">📝 ${lead.notes}</div>` : ''}
+                </div>
+                <div class="lead-actions">
+                    <a href="tel:+${lead.phone}" class="btn-call">📞 Call</a>
+                    <a href="https://wa.me/${lead.phone}?text=${waMsg}" target="_blank" class="btn-whatsapp">💬 WhatsApp</a>
+                    <button class="btn-outline btn-sm" onclick="rescheduleTomorrow(${lead.id})">⏭️ +1 Day</button>
+                    <button class="btn-outline btn-sm" onclick="editLead(${lead.id})">✏️ Edit</button>
+                    <button class="btn-danger btn-sm" onclick="deleteLead(${lead.id})">🗑️</button>
+                </div>
+            `;
+            listEl.appendChild(card);
+        });
+    }
+
+    // Browser Notification System
+    function requestNotificationPermission() {
+        if (!("Notification" in window)) {
+            alert("This browser does not support desktop notifications.");
+            return;
+        }
+        Notification.requestPermission().then(permission => {
+            if (permission === "granted") {
+                alert("Notifications enabled! Keep this tab open to receive follow-up alerts.");
+            }
+        });
+    }
+
+    setInterval(() => {
+        const now = new Date();
+        let updated = false;
+        leads.forEach(lead => {
+            const due = new Date(lead.followUpDate);
+            if (!lead.notified && due <= now && lead.status !== 'Closed Won' && lead.status !== 'Not Interested') {
+                lead.notified = true;
+                updated = true;
+                if (Notification.permission === "granted") {
+                    new Notification(`Follow-Up Due: ${lead.name}`, {
+                        body: `${lead.company || 'Client'} - ${lead.notes || 'Time to follow up!'}`
+                    });
+                }
+            }
+        });
+        if (updated) saveLeads();
+    }, 30000); // Checks every 30 seconds
+
+    // Export to CSV
+    function exportCSV() {
+        if (leads.length === 0) return alert("No data to export.");
+        const headers = ["Name", "Phone", "Company", "Status", "Follow-Up Date", "Notes"];
+        const rows = leads.map(l => [
+            `"${l.name}"`, `"${l.phone}"`, `"${l.company}"`, `"${l.status}"`, `"${l.followUpDate}"`, `"${l.notes.replace(/"/g, '""')}"`
+        ]);
+        const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+        const link = document.createElement("a");
+        link.setAttribute("href", encodeURI(csvContent));
+        link.setAttribute("download", `marketing_followups_${new Date().toISOString().slice(0,10)}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    // Initialize
+    setDefaultDateTime();
+    renderLeads();
+</script>
+
+</body>
+</html>
